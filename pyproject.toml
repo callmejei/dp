@@ -1,0 +1,18 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/dps/adapters/sources.py" = ["S608"] # identifiers are quoted, values are bound
+"**/tests/*" = ["S101", "S105", "S106"]
+"deploy/**" = ["S603"]
+"hub-ui/deploy/**" = ["S603"]
+"scripts/*" = ["E402", "S106"]
+"backend/migrations/versions/*" = ["E501"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -q"

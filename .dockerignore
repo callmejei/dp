@@ -1,0 +1,12 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/dist
+.env
+.git
+release
+# Photos and screenshots can show office details
+**/*.jpg
+**/*.jpeg
+**/*.png
+**/*.heic

@@ -1,0 +1,81 @@
+dn: ou=people,dc=cml,dc=test
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=cml,dc=test
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=platform.admin,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: platform.admin
+cn: platform.admin
+sn: platform.admin
+userPassword: local-test-only
+
+dn: uid=data.engineer,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: data.engineer
+cn: data.engineer
+sn: data.engineer
+userPassword: local-test-only
+
+dn: uid=product.owner,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: product.owner
+cn: product.owner
+sn: product.owner
+userPassword: local-test-only
+
+dn: uid=business.steward,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: business.steward
+cn: business.steward
+sn: business.steward
+userPassword: local-test-only
+
+dn: uid=consumer,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: consumer
+cn: consumer
+sn: consumer
+userPassword: local-test-only
+
+dn: uid=svc-studio,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: svc-studio
+cn: svc-studio
+sn: svc-studio
+userPassword: local-test-only
+
+dn: uid=svc-dagster,ou=people,dc=cml,dc=test
+objectClass: inetOrgPerson
+uid: svc-dagster
+cn: svc-dagster
+sn: svc-dagster
+userPassword: local-test-only
+
+dn: cn=dps-admins,ou=groups,dc=cml,dc=test
+objectClass: groupOfNames
+cn: dps-admins
+member: uid=platform.admin,ou=people,dc=cml,dc=test
+
+dn: cn=dps-engineers,ou=groups,dc=cml,dc=test
+objectClass: groupOfNames
+cn: dps-engineers
+member: uid=data.engineer,ou=people,dc=cml,dc=test
+
+dn: cn=dps-owners,ou=groups,dc=cml,dc=test
+objectClass: groupOfNames
+cn: dps-owners
+member: uid=product.owner,ou=people,dc=cml,dc=test
+
+dn: cn=dps-stewards,ou=groups,dc=cml,dc=test
+objectClass: groupOfNames
+cn: dps-stewards
+member: uid=business.steward,ou=people,dc=cml,dc=test
+
+dn: cn=dps-consumers,ou=groups,dc=cml,dc=test
+objectClass: groupOfNames
+cn: dps-consumers
+member: uid=consumer,ou=people,dc=cml,dc=test

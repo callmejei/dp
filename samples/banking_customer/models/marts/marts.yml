@@ -1,0 +1,17 @@
+version: 2
+models:
+  - name: dim_customer
+    description: One row for each customer of the bank.
+    config: { tags: [customer], meta: { dps: { domain: customer, concept: "banking:Customer" } } }
+    columns:
+      - { name: customer_id, description: Unique customer number, data_tests: [unique, not_null] }
+      - { name: customer_name }
+  - name: fct_loan
+    description: One row for each loan facility, with its current balance.
+    config: { tags: [lending], meta: { dps: { domain: lending, concept: "banking:Loan" } } }
+    columns:
+      - { name: loan_id, data_tests: [unique, not_null] }
+      - name: customer_id
+        data_tests:
+          - relationships: { arguments: { to: ref('dim_customer'), field: customer_id } }
+      - { name: outstanding_amount, description: Amount still owed at the last load }

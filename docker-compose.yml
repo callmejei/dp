@@ -1,0 +1,201 @@
+# Local stand-in for the office. Create .env first: python scripts/generate_keys.py --local
+name: data-product-studio
+
+x-dps: &dps
+  DPS_ENV: local
+  DPS_BIND_HOST: 0.0.0.0
+  DPS_DATABASE_URL: postgresql+psycopg://dps_app:local-test-only@registry-db/registry
+  DPS_CA_BUNDLE: /certs/ca.pem
+  DPS_LDAP_URL: ldaps://ldap:636
+  DPS_LDAP_BIND_DN: cn=readonly,dc=cml,dc=test
+  DPS_LDAP_BIND_PASSWORD: local-test-only
+  DPS_LDAP_USER_BASE: ou=people,dc=cml,dc=test
+  DPS_LDAP_GROUP_BASE: ou=groups,dc=cml,dc=test
+  DPS_LDAP_USER_FILTER: (uid={user})
+  DPS_LDAP_GROUP_FILTER: (member={dn}) # the office default also finds nested AD groups
+  DPS_ROLE_CACHE_SECONDS: 30
+  DPS_BOOTSTRAP_ADMIN_GROUP: dps-admins
+  DPS_ALLOWED_HOSTS: trino,source-db
+  DPS_PORTAL_MODE: rest
+  DPS_PORTAL_BASE_URL: http://mock-portal:8000
+  DPS_PORTAL_TOKEN: local-test-only
+  DPS_LLM_BASE_URL: http://ollama:11434/v1
+  DPS_LLM_MODEL: ${LOCAL_LLM_MODEL:-qwen2.5:7b}
+  DPS_LLM_JSON_MODE: json_schema
+  DPS_LLM_TIMEOUT_SECONDS: 600 # laptop GPUs slow down when hot
+  DPS_ARTIFACT_POLL_SECONDS: 20
+  DPS_PORTAL_POLL_SECONDS: 15
+
+services:
+  cml-proxy:
+    image: dps-hub-ui:local # reuses the hub's Python packages
+    pull_policy: never
+    working_dir: /sim
+    command: python -m uvicorn app:app --host 0.0.0.0 --port 8000 --no-server-header
+    volumes: ["./deploy/docker/cml_proxy:/sim:ro"]
+    environment:
+      CML_SIM_API_KEY: ${HUB_CML_API_KEY:?create .env first}
+      CML_SIM_KEY_OWNER: hub-service
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports: ["127.0.0.1:8090:8000"]
+    networks:
+      front: { aliases: [hub-ui.cml.test, dps-api.cml.test] }
+      back: {}
+    depends_on: [hub-ui]
+
+  hub-ui:
+    build: ./hub-ui
+    image: dps-hub-ui:local
+    environment:
+      CDSW_APP_PORT: "8090"
+      HUB_BIND_HOST: 0.0.0.0
+      HUB_ENV: local
+      HUB_BACKEND_DPS_URL: http://dps-api.cml.test:8000
+      HUB_PUBLIC_ORIGIN: http://hub-ui.localhost:8090
+      HUB_CML_API_KEY: ${HUB_CML_API_KEY:?create .env first}
+      HUB_IDENTITY_PRIVATE_KEY: ${HUB_IDENTITY_PRIVATE_KEY:?create .env first}
+    networks: [front] # cannot reach dps-api except through cml-proxy, as in the office
+
+  dps-api:
+    build: { context: ., dockerfile: deploy/docker/api.Dockerfile, target: api }
+    image: dps-api:local
+    environment:
+      <<: *dps
+      CDSW_APP_PORT: "8080"
+      DPS_HUB_SERVICE_USER: hub-service
+      DPS_HUB_PUBLIC_KEY: ${DPS_HUB_PUBLIC_KEY:?create .env first}
+    volumes: ["certs:/certs:ro"]
+    networks: [back]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  dps-worker:
+    build: { context: ., dockerfile: deploy/docker/api.Dockerfile, target: worker }
+    image: dps-worker:local
+    environment:
+      <<: *dps
+      CDSW_APP_PORT: "8080"
+      DPS_SOURCE_TRINO: local-test-only
+      DPS_SOURCE_CORE: local-test-only
+    volumes: ["certs:/certs:ro"]
+    networks: [back]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  migrate: # a deployment step, not an application
+    image: dps-api:local
+    pull_policy: never
+    command: sh -c "cd data-product-studio && python scripts/migrate.py && python scripts/seed_local.py"
+    environment:
+      DPS_ENV: local
+      DPS_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:local-test-only@registry-db/registry
+      DPS_DATABASE_APP_ROLE: dps_app
+    networks: [back]
+    depends_on: { registry-db: { condition: service_healthy } }
+
+  # ---------------------------------------------------------------- stand-ins for office systems
+  certs:
+    image: postgres:16-alpine
+    user: root
+    entrypoint: sh -c "apk add -q openssl && sh /certs.sh"
+    volumes: ["certs:/certs", "./deploy/docker/certs.sh:/certs.sh:ro"]
+
+  registry-db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: local-test-only, POSTGRES_DB: registry }
+    volumes: ["registry:/var/lib/postgresql/data", "./deploy/docker/sql/registry.sql:/docker-entrypoint-initdb.d/1.sql:ro"]
+    healthcheck: { test: pg_isready -h 127.0.0.1 -U postgres, interval: 2s, retries: 30 }
+    networks: [back]
+
+  source-db:
+    image: postgres:16-alpine
+    command: -c ssl=on -c ssl_cert_file=/certs/source-db.crt -c ssl_key_file=/certs/source-db.key
+    environment: { POSTGRES_PASSWORD: local-test-only, POSTGRES_DB: corebank }
+    volumes: ["certs:/certs:ro", "./deploy/docker/sql/source.sql:/docker-entrypoint-initdb.d/1.sql:ro"]
+    networks: [back]
+    depends_on: { certs: { condition: service_completed_successfully } }
+
+  lakehouse-db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: local-test-only, POSTGRES_DB: lakehouse }
+    volumes: ["./deploy/docker/sql/lakehouse.sql:/docker-entrypoint-initdb.d/1.sql:ro"]
+    networks: [back]
+
+  ldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: Test
+      LDAP_DOMAIN: cml.test
+      LDAP_ADMIN_PASSWORD: local-test-only
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_PASSWORD: local-test-only
+      LDAP_TLS_CRT_FILENAME: ldap.crt
+      LDAP_TLS_KEY_FILENAME: ldap.key
+      LDAP_TLS_CA_CRT_FILENAME: ca.crt
+      LDAP_TLS_VERIFY_CLIENT: never
+    volumes:
+      - ./deploy/docker/ldap/people.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/people.ldif:ro
+      - type: volume
+        source: certs
+        target: /container/service/slapd/assets/certs
+        volume: { subpath: ldap }
+    networks: [back]
+    depends_on: { certs: { condition: service_completed_successfully } }
+
+  trino:
+    image: trinodb/trino:479
+    volumes:
+      - certs:/certs:ro
+      - ./deploy/docker/trino/config.properties:/etc/trino/config.properties:ro
+      - ./deploy/docker/trino/password-authenticator.properties:/etc/trino/password-authenticator.properties:ro
+      - ./deploy/docker/trino/catalog:/etc/trino/catalog:ro
+    networks: [back]
+    depends_on: { certs: { condition: service_completed_successfully } }
+
+  hdfs:
+    image: apache/hadoop:3.4.1
+    hostname: hdfs
+    user: root
+    command: bash /start.sh
+    environment: { HADOOP_HEAPSIZE_MAX: 512m }
+    volumes:
+      - ./deploy/docker/hdfs/start.sh:/start.sh:ro
+      - ./deploy/docker/hdfs/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./deploy/docker/hdfs/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    networks: [back]
+
+  dagster:
+    build: { context: ., dockerfile: deploy/docker/dagster/Dockerfile }
+    image: dps-dagster:local
+    environment:
+      TRINO_HOST: trino
+      TRINO_CA: /certs/ca.pem
+      TRINO_USER: svc-dagster
+      TRINO_PASSWORD: local-test-only
+      ARTIFACT_ROOT: /dps/artifacts
+    volumes: ["certs:/certs:ro"]
+    networks: [back]
+
+  mock-portal:
+    image: dps-api:local
+    pull_policy: never
+    working_dir: /sim
+    command: python -m uvicorn app:app --host 0.0.0.0 --port 8000
+    environment: { PYTHONDONTWRITEBYTECODE: "1" }
+    volumes: ["./deploy/docker/mock_portal:/sim:ro"]
+    networks: [back]
+
+  ollama: # set LOCAL_LLM_MODEL in .env to use another model; remove "gpus" on a machine without one
+    image: ollama/ollama:0.40.8
+    gpus: all
+    environment: { OLLAMA_CONTEXT_LENGTH: "16384" }
+    volumes: ["ollama:/root/.ollama"]
+    networks: [back]
+
+volumes:
+  certs:
+  registry:
+  ollama:
+
+networks:
+  front:
+  back:

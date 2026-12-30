@@ -1,0 +1,6 @@
+version: 2
+sources:
+  - name: raw
+    database: lakehouse
+    schema: raw
+    tables: [{ name: crm_customer }, { name: loan_facility }]

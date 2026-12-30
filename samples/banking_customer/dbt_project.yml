@@ -1,0 +1,9 @@
+name: banking_customer
+version: "1.0.0"
+profile: banking_customer
+model-paths: [models]
+macro-paths: [macros]
+models:
+  banking_customer:
+    staging: { +materialized: ephemeral }
+    marts: { +materialized: table, +schema: lending_mart }

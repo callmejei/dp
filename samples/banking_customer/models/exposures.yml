@@ -1,0 +1,19 @@
+version: 2
+exposures:
+  # Marked with data_product, so the Studio offers it as a data product.
+  # What is left out here (purpose, allowed use, owners ...) is filled in there, with AI suggestions.
+  - name: customer_lending
+    label: Customer lending
+    type: application
+    description: Customers of the bank with their loan facilities and current balances.
+    owner: { name: Lending data team, email: lending-data@example.test }
+    depends_on: [ref('dim_customer'), ref('fct_loan')]
+    config:
+      tags: [customer, lending]
+      meta:
+        dps:
+          data_product: true
+          domain: lending
+          subdomain: Retail loans
+          also_in: ["customer / Customer profile"]
+          refresh: Daily

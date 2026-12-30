@@ -1,0 +1,14 @@
+# Uses OpenAI instead of the local model, for testing with the sample data only: table names, columns, comments and SQL go
+# to OpenAI. Put OPENAI_API_KEY in .env, then:
+#   docker compose -f docker-compose.yml -f docker-compose.openai.yml up -d
+x-openai: &openai
+  DPS_LLM_API: openai_cloud
+  DPS_LLM_BASE_URL: https://api.openai.com/v1
+  DPS_LLM_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+  DPS_LLM_API_KEY: ${OPENAI_API_KEY:?add OPENAI_API_KEY to .env}
+  DPS_LLM_JSON_MODE: json_schema
+  DPS_LLM_TIMEOUT_SECONDS: "180"
+
+services:
+  dps-api: { environment: *openai }
+  dps-worker: { environment: *openai }

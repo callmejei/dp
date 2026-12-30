@@ -1,0 +1,19 @@
+.env
+.env.*
+!.env.example
+*.keytab
+*.pem
+*.key
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+hub-ui/dist/
+*.log
+release/
+# Photos and screenshots can show office details
+*.jpg
+*.jpeg
+*.png
+*.heic
